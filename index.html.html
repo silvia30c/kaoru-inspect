@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kaoru Inspect - Controle de Defeitos</title>
+    <!-- Bibliotecas para PDF e Gráficos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f1f5f9; margin: 0; padding: 15px; color: #1e293b; }
+        .container { max-width: 650px; margin: 0 auto; }
+        h1 { text-align: center; color: #0f172a; font-size: 24px; margin-bottom: 5px; }
+        .subtitle { text-align: center; color: #64748b; font-size: 14px; margin-bottom: 25px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        h2 { color: #0f172a; font-size: 18px; margin-top: 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 15px; }
+        .form-group { margin-bottom: 15px; }
+        .form-row { display: flex; gap: 12px; }
+        .form-row .form-group { flex: 1; }
+        label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; color: #334155; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; background-color: #f8fafc; color: #1e293b; }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: #3b82f6; background-color: #fff; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1); }
+        textarea { resize: vertical; min-height: 70px; }
+        
+        .file-input-wrapper { position: relative; display: inline-block; width: 100%; }
+        .file-label { display: block; background: #f1f5f9; color: #475569; padding: 12px 5px; text-align: center; border-radius: 6px; cursor: pointer; border: 2px dashed #cbd5e1; font-weight: bold; font-size: 13px; transition: all 0.2s; }
+        .file-label:hover { background: #e2e8f0; border-color: #94a3b8; }
+        #fotoProblema, #fotoAnalise { width: 0.1px; height: 0.1px; opacity: 0; overflow: hidden; position: absolute; z-index: -1; }
+        
+        .preview-container { margin-top: 10px; text-align: center; display: none; }
+        .preview-img { max-width: 100%; max-height: 140px; border-radius: 6px; border: 1px solid #cbd5e1; object-fit: cover; }
+
+        button { width: 100%; padding: 12px; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        .btn-submit { background-color: #3b82f6; color: white; margin-top: 5px; }
+        .btn-submit:hover { background-color: #2563eb; }
+        .btn-pdf { background-color: #1e3a8a; color: white; margin-top: 15px; }
+        .btn-pdf:hover { background-color: #1d4ed8; }
+        .btn-clear { background-color: #ef4444; color: white; margin-top: 25px; font-size: 14px; padding: 8px; }
+        .btn-clear:hover { background-color: #dc2626; }
+
+        .chart-container { position: relative; height: 240px; width: 100%; margin-top: 10px; margin-bottom: 20px; }
+
+        .defeito-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 14px; }
+        .defeito-header { display: flex; justify-content: space-between; font-weight: bold; color: #0f172a; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+        .defeito-meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+        .defeito-body p { margin: 4px 0; }
+        
+        .fotos-inline-container { display: flex; gap: 10px; margin-top: 10px; }
+        .foto-inline-block { flex: 1; }
+        .foto-inline-block span { display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 3px; }
+        .thumb-img { width: 100%; max-height: 110px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; }
+        .no-data { text-align: center; color: #94a3b8; font-style: italic; padding: 15px 0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Kaoru Inspect</h1>
+    <div class="subtitle">Gestão de Defeitos e Performance VD Production</div>
+    
+    <!-- FORMULÁRIO -->
+    <div class="card">
+        <h2>Registrar Novo Defeito</h2>
+        <form id="formDefeito">
+            <div class="form-group">
+                <label for="responsavel">Nome do Responsável:</label>
+                <input type="text" id="responsavel" placeholder="Quem está fazendo o levantamento?" required>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="linha">Linha de Produção:</label>
+                    <select id="linha" required>
+                        <option value="" disabled selected>Selecione...</option>
+                        <option value="Vl01">Vl01</option>
+                        <option value="Vl02">Vl02</option>
+                        <option value="Vl03">Vl03</option>
+                        <option value="Vl04">Vl04</option>
+                        <option value="Vl05">Vl05</option>
+                        <option value="Vl06">Vl06</option>
+                        <option value="VM01">VM01</option>
+                        <option value="VM02">VM02</option>
+                        <option value="VM03">VM03</option>
+                        <option value="VM04">VM04</option>
+                        <option value="VM05">VM05</option>
+                        <option value="VM06">VM06</option>
+                        <option value="VM50">VM50</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="turno">Turno:</label>
+                    <select id="turno" required>
+                        <option value="" disabled selected>Selecione...</option>
+                        <option value="1° turno">1° turno</option>
+                        <option value="2° turno">2° turno</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group" style="flex: 2;">
+                    <label for="tipo">Tipo de Defeito:</label>
+                    <input type="text" id="tipo" placeholder="Ex: Particula, Rebarba, Mancha" required>
+                </div>
+                
+                <div class="form-group" style="flex: 1;">
+                    <label for="quantidade">Quantidade:</label>
+                    <input type="number" id="quantidade" min="1" placeholder="Ex: 5" required>
+                </div>
+            </div>
+            
+            <!-- DUAS JANELAS DE FOTO LADO A LADO -->
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Foto do Problema:</label>
+                    <div class="file-input-wrapper">
+                        <label for="fotoProblema" class="file-label" id="labelFoto">📷 Foto Problema</label>
+                        <input type="file" id="fotoProblema" accept="image/*">
+                    </div>
+                    <div class="preview-container" id="previewContainer">
+                        <img id="imgPreview" class="preview-img" src="" alt="Problema">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Foto da Análise:</label>
+                    <div class="file-input-wrapper">
+                        <label for="fotoAnalise" class="file-label" id="labelFotoAnalise">📊 Foto Análise</label>
+                        <input type="file" id="fotoAnalise" accept="image/*">
+                    </div>
+                    <div class="preview-container" id="previewContainerAnalise">
+                        <img id="imgPreviewAnalise" class="preview-img" src="" alt="Análise">
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="acao">Ação Corretiva Executada:</label>
+                <textarea id="acao" placeholder="Descreva a ação imediata tomada..." required></textarea>
+            </div>
+            
+            <button type="submit" class="btn-submit">Inserir Registro</button>
+        </form>
+    </div>
+
+    <!-- GRÁFICOS DE DESEMPENHO -->
+    <div class="card" id="cardGrafico" style="display: none;">
+        <h2>Índice de Defeitos por Linha (%)</h2>
+        <div class="chart-container">
+            <canvas id="chartDefeitos"></canvas>
+        </div>
+        
+        <h2>Volumetria dos Maiores Defeitos do Turno</h2>
+        <div class="chart-container">
+            <canvas id="chartTiposDefeitos"></canvas>
+        </div>
+    </div>
+
+    <!-- HISTÓRICO / RELATÓRIO -->
+    <div class="card">
+        <h2>Registros do Turno Atual</h2>
+        <div id="listaDefeitos">
+            <!-- Inserido dinamicamente via JS -->
+        </div>
+        <button id="btnGerarPDF" class="btn-pdf" style="display: none;">📄 Gerar e Compartilhar PDF</button>
+    </div>
+
+    <button class="btn-clear" onclick="limparRegistros()">Limpar Todos os Dados</button>
+</div>
+
+<script>
+    let base64Foto = "";
+    let base64Analise = "";
+    let bdDefeitos = JSON.parse(localStorage.getItem('bdDefeitos_v4')) || [];
+    let meuGrafico = null;
+    let meuGraficoTipos = null;
+
+    const form = document.getElementById('formDefeito');
+    const fotoInput = document.getElementById('fotoProblema');
+    const labelFoto = document.getElementById('labelFoto');
+    const previewContainer = document.getElementById('previewContainer');
+    const imgPreview = document.getElementById('imgPreview');
+
+    const fotoAnaliseInput = document.getElementById('fotoAnalise');
+    const labelFotoAnalise = document.getElementById('labelFotoAnalise');
+    const previewContainerAnalise = document.getElementById('previewContainerAnalise');
+    const imgPreviewAnalise = document.getElementById('imgPreviewAnalise');
+
+    const listaDefeitos = document.getElementById('listaDefeitos');
+    const btnGerarPDF = document.getElementById('btnGerarPDF');
+    const cardGrafico = document.getElementById('cardGrafico');
+
+    if(bdDefeitos.length > 0) {
+        document.getElementById('responsavel').value = bdDefeitos[bdDefeitos.length - 1].responsavel;
+    }
+
+    atualizarInterface();
+
+    function configurarConversaoImagem(inputEl, labelEl, previewCont, previewImg, destino) {
+        inputEl.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                labelEl.innerText = "✓ Anexada";
+                labelEl.style.background = "#dcfce7";
+                labelEl.style.borderColor = "#22c55e";
+                labelEl.style.color = "#166534";
+
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        const MAX_BOUND = 450;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > height) {
+                            if (width > MAX_BOUND) { height *= MAX_BOUND / width; width = MAX_BOUND; }
+                        } else {
+                            if (height > MAX_BOUND) { width *= MAX_BOUND / height; height = MAX_BOUND; }
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        ctx.drawImage(img, 0, 0, width, height);
+                        
+                        const base64Final = canvas.toDataURL('image/jpeg', 0.60);
+                        previewImg.src = base64Final;
+                        previewCont.style.display = "block";
+                        if (destino === 'problema') base64Foto = base64Final;
+                        if (destino === 'analise') base64Analise = base64Final;
+                    };
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+    }
+
+    configurarConversaoImagem(fotoInput, labelFoto, previewContainer, imgPreview, 'problema');
+    configurarConversaoImagem(fotoAnaliseInput, labelFotoAnalise, previewContainerAnalise, imgPreviewAnalise, 'analise');
+
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        const novo = {
+            id: Date.now(),
+            responsavel: document.getElementById('responsavel').value,
+            linha: document.getElementById('linha').value,
+            turno: document.getElementById('turno').value,
+            tipo: document.getElementById('tipo').value.trim(),
+            quantidade: parseInt(document.getElementById('quantidade').value) || 0,
+            acao: document.getElementById('acao').value,
+            foto: base64Foto || "",
+            fotoAnalise: base64Analise || "",
+            dataHora: new Date().toLocaleString('pt-BR')
+        };
+
+        bdDefeitos.push(novo);
+        localStorage.setItem('bdDefeitos_v4', JSON.stringify(bdDefeitos));
+
+        document.getElementById('tipo').value = "";
+        document.getElementById('quantidade').value = "";
+        document.getElementById('acao').value = "";
+        base64Foto = "";
+        base64Analise = "";
+        previewContainer.style.display = "none";
+        previewContainerAnalise.style.display = "none";
+        
+        labelFoto.innerText = "📷 Foto Problema";
+        labelFoto.style.background = "#f1f5f9"; labelFoto.style.borderColor = "#cbd5e1"; labelFoto.style.color = "#475569";
+        
+        labelFotoAnalise.innerText = "📊 Foto Análise";
+        labelFotoAnalise.style.background = "#f1f5f9"; labelFotoAnalise.style.borderColor = "#cbd5e1"; labelFotoAnalise.style.color = "#475569";
+
+        atualizarInterface();
+    });
+
+    function atualizarInterface() {
+        listaDefeitos.innerHTML = '';
+        
+        if (bdDefeitos.length === 0) {
+            listaDefeitos.innerHTML = '<div class="no-data">Nenhum registro encontrado para este turno.</div>';
+            btnGerarPDF.style.display = "none";
+            cardGrafico.style.display = "none";
+            return;
+        }
+
+        btnGerarPDF.style.display = "block";
+        cardGrafico.style.display = "block";
+
+        const totalDefeitosGeral = bdDefeitos.reduce((acc, curr) => acc + curr.quantidade, 0);
+
+        bdDefeitos.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'defeito-item';
+            
+            let fProblema = item.foto ? `<div class="foto-inline-block"><span>Evidência Do Problema:</span><img src="${item.foto}" class="thumb-img"></div>` : '<div class="foto-inline-block" style="color:#94a3b8; font-size:11px;">Sem foto desvio</div>';
+            let fAnalise = item.fotoAnalise ? `<div class="foto-inline-block"><span>Análise da Causa:</span><img src="${item.fotoAnalise}" class="thumb-img"></div>` : '<div class="foto-inline-block" style="color:#94a3b8; font-size:11px;">Sem foto análise</div>';
+
+            div.innerHTML = `
+                <div class="defeito-header">
+                    <span>📍 Linha: ${item.linha}</span>
+                    <span>Qtd: ${item.quantidade}</span>
+                </div>
+                <div class="defeito-meta">Resp: ${item.responsavel} | ${item.turno} | Horário: ${item.dataHora}</div>
+                <div class="defeito-body">
+                    <p><strong>Defeito detectado:</strong> ${item.tipo}</p>
+                    <p><strong>Ação Corretiva:</strong> ${item.acao}</p>
+                    <div class="fotos-inline-container">
+                        ${fProblema}
+                        ${fAnalise}
+                    </div>
+                </div>
+            `;
+            listaDefeitos.appendChild(div);
+        });
+
+        const totaisPorLinha = { "Vl01": 0, "Vl02": 0, "Vl03": 0, "Vl04": 0, "Vl05": 0, "Vl06": 0,"VM01": 0, "VM02": 0, "VM03": 0, "VM04": 0, "VM05": 0, "VM06": 0, "VM050": 0};
+        const volumePorDefeito = {};
+
+        bdDefeitos.forEach(item => {
+            if (totaisPorLinha[item.linha] !== undefined) {
+                totaisPorLinha[item.linha] += item.quantidade;
+            }
+            volumePorDefeito[item.tipo] = (volumePorDefeito[item.tipo] || 0) + item.quantidade;
+        });
+
+        const defeitosOrdenados = Object.entries(volumePorDefeito).sort((a, b) => b[1] - a[1]).slice(0, 5);
+        const labelsDefeitos = defeitosOrdenados.map(x => x[0]);
+        const valoresDefeitos = defeitosOrdenados.map(x => x[1]);
+
+        const ctxChart = document.getElementById('chartDefeitos').getContext('2d');
+        if (meuGrafico) meuGrafico.destroy();
+
+        meuGrafico = new Chart(ctxChart, {
+            type: 'bar',
+            data: {
+                labels: Object.keys(totaisPorLinha),
+                datasets: [{ data: Object.values(totaisPorLinha), backgroundColor: '#3b82f6', borderRadius: 4 }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            },
+            plugins: [{
+                id: 'pctLabelsLinhas',
+                afterDatasetsDraw(chart) {
+                    const { ctx, data } = chart;
+                    ctx.save(); ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#475569'; ctx.textAlign = 'center';
+                    chart.getDatasetMeta(0).data.forEach((bar, index) => {
+                        const valor = data.datasets[0].data[index];
+                        if(valor > 0) {
+                            let pct = ((valor / totalDefeitosGeral) * 100).toFixed(1);
+                            ctx.fillText(`${valor} (${pct}%)`, bar.x, bar.y - 8);
+                        }
+                    });
+                }
+            }]
+        });
+
+        const ctxChartTipos = document.getElementById('chartTiposDefeitos').getContext('2d');
+        if (meuGraficoTipos) meuGraficoTipos.destroy();
+
+        meuGraficoTipos = new Chart(ctxChartTipos, {
+            type: 'bar',
+            data: {
+                labels: labelsDefeitos,
+                datasets: [{ data: valoresDefeitos, backgroundColor: '#f43f5e', borderRadius: 4 }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            },
+            plugins: [{
+                id: 'pctLabelsTipos',
+                afterDatasetsDraw(chart) {
+                    const { ctx, data } = chart;
+                    ctx.save(); ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#475569'; ctx.textAlign = 'center';
+                    chart.getDatasetMeta(0).data.forEach((bar, index) => {
+                        const valor = data.datasets[0].data[index];
+                        if(valor > 0) {
+                            let pct = ((valor / totalDefeitosGeral) * 100).toFixed(1);
+                            ctx.fillText(`${valor} (${pct}%)`, bar.x, bar.y - 8);
+                        }
+                    });
+                }
+            }]
+        });
+    }
+
+    function limparRegistros() {
+        if(confirm("Deseja mesmo apagar todos os dados registrados até agora?")) {
+            localStorage.removeItem('bdDefeitos_v4');
+            bdDefeitos = [];
+            atualizarInterface();
+        }
+    }
+
+    btnGerarPDF.addEventListener('click', function() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        // 1. Cabeçalho Principal Ajustado: Cor Azul mais claro (#2563eb) e mais alto
+        doc.setFillColor(37, 99, 235); 
+        doc.rect(0, 0, 210, 42, 'F');
+        
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(18);
+        doc.text("RELATÓRIO DE DEFEITOS E PERFORMANCE", 15, 20); // Título Principal
+        
+        // CORREÇÃO DA DATA: Passada para baixo do título principal com fonte limpa
+        doc.setFontSize(10);
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(219, 234, 254); // Branco azulado suave para contraste
+        const dataAtual = new Date().toLocaleString('pt-BR');
+        doc.text("Gerado em: " + dataAtual, 15, 32); 
+
+        // 2. Quadro de Informações Gerais do Turno (Ajustado Y para 50)
+        let y = 50;
+        doc.setFillColor(241, 245, 249); doc.rect(15, y, 180, 20, 'F');
+        doc.setDrawColor(226, 232, 240); doc.rect(15, y, 180, 20, 'S');
+        doc.setTextColor(15, 23, 42); doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+        doc.text("DADOS GERAIS DO LEVANTAMENTO:", 20, y + 7);
+        
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+        const totalDefeitosGeral = bdDefeitos.reduce((acc, curr) => acc + curr.quantidade, 0);
+        doc.text(`Responsável: ${bdDefeitos[0].responsavel}   |   Turno: ${bdDefeitos[0].turno}   |   Total de Defeitos: ${totalDefeitosGeral}`, 20, y + 14);
+
+        // Incluir Gráfico 1
+        y += 28; doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+        doc.text("Análise de Índices de Defeito por Linha:", 15, y);
+        try {
+            doc.addImage(meuGrafico.toBase64Image(), 'PNG', 15, y + 4, 160, 60);
+            y += 70;
+        } catch(e) { y += 15; }
+
+        // Incluir Gráfico 2
+        if (y > 220) { doc.addPage(); y = 20; }
+        doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+        doc.text("Volumetria dos Maiores Defeitos do Turno:", 15, y);
+        try {
+            doc.addImage(meuGraficoTipos.toBase64Image(), 'PNG', 15, y + 4, 160, 60);
+            y += 70;
+        } catch(e) { y += 15; }
+
+        y += 10; doc.setFont("helvetica", "bold"); doc.setFontSize(13);
+        doc.text("Histórico Detalhado e Evidências:", 15, y); y += 6;
+
+        bdDefeitos.forEach((item, index) => {
+            if (y > 200) { doc.addPage(); y = 20; }
+
+            doc.setFillColor(37, 99, 235); doc.rect(15, y, 180, 7, 'F');
+            doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+            doc.text(`Registro #${index + 1}  -  Linha: ${item.linha}   |   Horário do Registro: ${item.dataHora}`, 18, y + 5);
+            
+            y += 13; doc.setTextColor(30, 41, 59); doc.text("Tipo do Defeito: ", 15, y);
+            doc.setFont("helvetica", "normal"); doc.text(`${item.tipo}  (Quantidade: ${item.quantidade})`, 48, y);
+            
+            y += 7; doc.setFont("helvetica", "bold"); doc.text("Ação Corretiva: ", 15, y);
+            doc.setFont("helvetica", "normal");
+            const acaoQuebrada = doc.splitTextToSize(item.acao, 140);
+            doc.text(acaoQuebrada, 48, y);
+            y += (acaoQuebrada.length * 5) + 2;
+
+            if (item.foto || item.fotoAnalise) {
+                if (y > 210) { doc.addPage(); y = 20; }
+                if (item.foto) { try { doc.addImage(item.foto, 'JPEG', 48, y, 46, 35); } catch(err){} }
+                if (item.fotoAnalise) { try { doc.addImage(item.fotoAnalise, 'JPEG', 100, y, 46, 35); } catch(err){} }
+                y += 40;
+            }
+            y += 4;
+        });
+
+        doc.save(`Relatorio_Performance_Linhas_${new Date().toISOString().slice(0,10)}.pdf`);
+    });
+</script>
+
+</body>
+</html>
